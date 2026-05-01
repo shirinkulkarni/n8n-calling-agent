@@ -1,0 +1,163 @@
+{
+  "nodes": [
+    {
+      "id": "manualTrigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 200]
+    },
+    {
+      "id": "makeCall",
+      "name": "Call via Exotel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [400, 200],
+      "parameters": {
+        "authentication": "basicAuth",
+        "url": "https://api.exotel.com/v1/Accounts/aurumflow1/Calls/connect.json",
+        "method": "POST",
+        "options": {},
+        "bodyParametersUi": {
+          "parameter": [
+            { "name": "From", "value": "01141197067" },
+            { "name": "To", "value": "9987428110" },
+            { "name": "CallerId", "value": "01141197067" },
+            { "name": "Url", "value": "https://your-public-webhook-url/aurum-agent-reply" }
+          ]
+        }
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "exotel-basic-auth"
+        }
+      }
+    },
+    {
+      "id": "webhookNode",
+      "name": "Exotel Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [600, 200],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aurum-agent-reply",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "switchReply",
+      "name": "Keyword Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [800, 200],
+      "parameters": {
+        "field": "body.SpeechResult",
+        "dataType": "string",
+        "conditions": {
+          "string": [
+            { "value1": "yes" },
+            { "value1": "interested" },
+            { "value1": "ok" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ttsYes",
+      "name": "TTS - Interested",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1000, 150],
+      "parameters": {
+        "fields": {
+          "string": [
+            {
+              "name": "Twiml",
+              "value": "<Response><Say voice=\"female\">Great! I’m sending you a link to schedule a free call with the Aurum Flow team. Check your SMS shortly!</Say></Response>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ttsNo",
+      "name": "TTS - Not Interested",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1000, 300],
+      "parameters": {
+        "fields": {
+          "string": [
+            {
+              "name": "Twiml",
+              "value": "<Response><Say voice=\"female\">No worries. If you ever need automation for your business, Aurum Flow is here to help. Have a great day!</Say></Response>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sendSMS",
+      "name": "Send Meeting Link SMS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1200, 150],
+      "parameters": {
+        "authentication": "basicAuth",
+        "url": "https://api.exotel.com/v1/Accounts/aurumflow1/Sms/send.json",
+        "method": "POST",
+        "options": {},
+        "bodyParametersUi": {
+          "parameter": [
+            { "name": "From", "value": "01141197067" },
+            { "name": "To", "value": "9987428110" },
+            {
+              "name": "Body",
+              "value": "Hi! Here's your meeting link with Aurum Flow: https://your-link.com"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "exotel-basic-auth"
+        }
+      }
+    },
+    {
+      "id": "returnTwiml",
+      "name": "Return Voice XML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1400, 200],
+      "parameters": {
+        "responseData": "={{$json[\"Twiml\"]}}",
+        "responseCode": 200
+      }
+    }
+  ],
+  "connections": {
+    "manualTrigger": {
+      "main": [[{ "node": "makeCall", "type": "main", "index": 0 }]]
+    },
+    "webhookNode": {
+      "main": [[{ "node": "switchReply", "type": "main", "index": 0 }]]
+    },
+    "switchReply": {
+      "main": [
+        [{ "node": "ttsYes", "type": "main", "index": 0 }],
+        [{ "node": "ttsNo", "type": "main", "index": 0 }]
+      ]
+    },
+    "ttsYes": {
+      "main": [[{ "node": "sendSMS", "type": "main", "index": 0 }]]
+    },
+    "ttsNo": {
+      "main": [[{ "node": "returnTwiml", "type": "main", "index": 0 }]]
+    },
+    "sendSMS": {
+      "main": [[{ "node": "returnTwiml", "type": "main", "index": 0 }]]
+    }
+  }
+}
